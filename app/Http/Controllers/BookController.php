@@ -15,15 +15,16 @@ class BookController extends Controller
         return view('books.index', $data);
     }
 
-    // public function show($id)
-    // {
-    //     $bookshelves = Bookshelves::findOrFail($id);
-    //     return view('books.show', compact('bookshelves'));
-    // }
     public function create()
     {
         $data['bookshelves'] = Bookshelves::pluck('name', 'id');
         return view('books.create', $data);
+    }
+
+    public function show(string $id)
+    {
+        $book = Book::with('bookshelf')->findOrFail($id);
+        return view('books.show', compact('book'));
     }
 
     public function store(Request $request)
@@ -43,44 +44,46 @@ class BookController extends Controller
             $path = $request->file('cover')->storeAs(
                 'cover_buku',
                 'cover_buku_' . time() . '.' . $request->file('cover')->extension(),
+                'public'
             );
             $validated['cover'] = basename($path);
         }
 
-        Book::create($validated);
-
-        $notification = array(
-            'message' => 'Data Buku Berhasil Ditambahkan!',
-            'alert_type' => 'success'
-        );
+        $book = Book::create($validated);
 
         if ($request->save == true) {
-            return redirect()->route('book')->with($notification);
+            return redirect()->route('book.show', $book->id)
+                ->with('message', 'Data Buku Berhasil Ditambahkan!')
+                ->with('alert_type', 'success')
+                ->with('new_book', true);
         } else {
-            return redirect()->route('books.create')->with($notification);
+            return redirect()->route('books.create')
+                ->with('message', 'Data Buku Berhasil Ditambahkan!')
+                ->with('alert_type', 'success');
         }
     }
+
     public function update(Request $request, string $id)
     {
         $book = Book::find($id);
         $validated = $request->validate([
             'title' => 'required|max:255',
             'author' => 'required|max:150',
-            'year' => 'required|digits:4|integer|min:2000|max:'.(date('Y')),
+            'year' => 'required|digits:4|integer|min:2000|max:' . (date('Y')),
             'publisher' => 'required|max:100',
             'city' => 'required|max:100',
-            // 'quantity' => 'required|numeric',
             'bookshelf_id' => 'required',
             'cover' => 'nullable|image',
         ]);
 
-        if ($request->hasFile('cover')){
-            if($book->cover != null){
-                Storage::delete('public/cover_buku/'. $request->old_cover);
+        if ($request->hasFile('cover')) {
+            if ($book->cover != null) {
+                Storage::disk('public')->delete('cover_buku/' . $book->cover);
             }
             $path = $request->file('cover')->storeAs(
                 'cover_buku',
-                'cover_buku_'.time() . '.' . $request->file('cover')->extension(),
+                'cover_buku_' . time() . '.' . $request->file('cover')->extension(),
+                'public'
             );
             $validated['cover'] = basename($path);
         }
@@ -88,9 +91,10 @@ class BookController extends Controller
         Book::where('id', $id)->update($validated);
 
         $notification = array(
-            'messages' => 'Data Buku Berhasil Diperbarui',
-            'alert-type' => 'success'
+            'message' => 'Data Buku Berhasil Diperbarui!',
+            'alert_type' => 'success'
         );
+
         return redirect()->route('book')->with($notification);
     }
 
@@ -101,16 +105,21 @@ class BookController extends Controller
         return view('books.edit', $data);
     }
 
-    public function destroy(string $id){
+    public function destroy(string $id)
+    {
         $book = Book::findOrFail($id);
 
-        Storage::delete('public/cover_buku/'.$book->cover);
+        if ($book->cover != null) {
+            Storage::disk('public')->delete('cover_buku/' . $book->cover);
+        }
 
         $book->delete();
-        $notification = array (
-            'message' => 'Data Buku Berhasil Dihapus',
-            'alert-type' => 'success'
+
+        $notification = array(
+            'message' => 'Data Buku Berhasil Dihapus!',
+            'alert_type' => 'success'
         );
+
         return redirect()->route('book')->with($notification);
     }
 }
